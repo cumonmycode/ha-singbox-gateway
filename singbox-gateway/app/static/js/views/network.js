@@ -19,6 +19,7 @@ export function render(root) {
   let saved = null;
   let draft = null;
   let status = null;
+  let versions = {}; // отпечатки разделов: сервер отклонит сохранение поверх чужих правок
   const body = h("div", {});
   const bar = saveBar(save, () => { draft = clone(saved); paint(); });
   root.append(pageHead("Сеть", "Как устройства подключаются к шлюзу и какие DNS он использует."), body);
@@ -27,7 +28,7 @@ export function render(root) {
   const changed = () => bar.show(!same(draft, saved));
 
   async function save() {
-    await api("PUT", "settings", draft);
+    ({ versions } = await api("PUT", "settings", { ...draft, versions }));
     saved = clone(draft);
     changed();
     toast("Настройки сети применены");
@@ -102,6 +103,7 @@ export function render(root) {
   Promise.all([api("GET", "settings"), api("GET", "status").catch(() => null)])
     .then(([settings, currentStatus]) => {
       status = currentStatus;
+      versions = settings.versions;
       saved = { network: settings.network, refresh_hours: settings.refresh_hours,
         vpn_fallback: settings.vpn_fallback !== false };
       draft = clone(saved);

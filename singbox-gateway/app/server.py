@@ -24,8 +24,25 @@ def _catalog() -> list:
     return [{"name": n, "title": t, "description": d, "section": s} for n, (t, d, s) in CATALOG.items()]
 
 
+SETTINGS_PARTS = ("network", "byedpi", "refresh_hours", "vpn_fallback")
+SETTINGS_TITLES = {"network": "Сеть", "byedpi": "ByeDPI", "refresh_hours": "Обновление подписок",
+                   "vpn_fallback": "Резерв VPN"}
+
+
+def _guarded(section: str, expected: Optional[str], title: str, value: Json) -> Callable[[Json], None]:
+    """Замена раздела состояния с проверкой версии — под той же блокировкой, что и запись."""
+    def mutate(s: Json) -> None:
+        state_mod.check_version(s[section], expected, title)
+        s[section] = value
+    return mutate
+
+
 def build_routes(gw: Gateway) -> Dict[Tuple[str, str], Callable[..., Any]]:
     """(метод, путь) → обработчик(body, query, arg). arg — часть пути после последнего «/»."""
+
+    def settings_view() -> Json:
+        parts = {part: gw.state[part] for part in SETTINGS_PARTS}
+        return {**parts, "versions": {part: state_mod.version(value) for part, value in parts.items()}}
 
     def settings_put(body: Json, *_: Any) -> Json:
         """Сохраняет только переданные части: сеть, ByeDPI, период обновления подписок, резерв VPN."""
@@ -41,20 +58,27 @@ def build_routes(gw: Gateway) -> Dict[Tuple[str, str], Callable[..., Any]]:
             changes["refresh_hours"] = hours
         if "vpn_fallback" in body:
             changes["vpn_fallback"] = bool(body.get("vpn_fallback"))
+        versions = body.get("versions") or {}
+
+        def mutate(s: Json) -> None:
+            for part in changes:
+                state_mod.check_version(s[part], versions.get(part), SETTINGS_TITLES[part])
+            s.update(changes)
+
         if changes:
             # Резерв VPN действует без перезапуска sing-box: его читает фоновая проверка.
-            gw.update(lambda s: s.update(changes), apply=set(changes) != {"vpn_fallback"})
-        return {"saved": True}
+            gw.update(mutate, apply=set(changes) != {"vpn_fallback"})
+        return {"saved": True, "versions": settings_view()["versions"]}
 
     def devices_put(body: Json, *_: Any) -> Json:
         devices = state_mod.validate_devices(body.get("devices") or {})
-        gw.update(lambda s: s.update(devices=devices))
-        return {"devices": gw.devices_view()}
+        gw.update(_guarded("devices", body.get("version"), "Устройства", devices))
+        return {"devices": gw.devices_view(), "version": state_mod.version(gw.state["devices"])}
 
     def routing_put(body: Json, *_: Any) -> Json:
         routing = state_mod.validate_routing(body)
-        gw.update(lambda s: s.update(routing=routing))
-        return {"warnings": gw.warnings}
+        gw.update(_guarded("routing", body.get("version"), "Маршрутизация", routing))
+        return {"warnings": gw.warnings, "version": state_mod.version(gw.state["routing"])}
 
     return {
         ("GET", "status"): lambda *_: gw.status(),
@@ -67,13 +91,13 @@ def build_routes(gw: Gateway) -> Dict[Tuple[str, str], Callable[..., Any]]:
                                           **gw.servers_view()},
         ("POST", "select"): lambda b, *_: (gw.select(str(b.get("tag", ""))), gw.servers_view())[1],
         ("POST", "delays"): lambda *_: {"delays": gw.test_delays()},
-        ("GET", "routing"): lambda *_: {**gw.state["routing"], "catalog": _catalog()},
+        ("GET", "routing"): lambda *_: {**gw.state["routing"], "catalog": _catalog(),
+                                        "version": state_mod.version(gw.state["routing"])},
         ("PUT", "routing"): routing_put,
-        ("GET", "devices"): lambda *_: {"devices": gw.devices_view()},
+        ("GET", "devices"): lambda *_: {"devices": gw.devices_view(),
+                                        "version": state_mod.version(gw.state["devices"])},
         ("PUT", "devices"): devices_put,
-        ("GET", "settings"): lambda *_: {"network": gw.state["network"], "byedpi": gw.state["byedpi"],
-                                         "refresh_hours": gw.state["refresh_hours"],
-                                         "vpn_fallback": gw.state["vpn_fallback"]},
+        ("GET", "settings"): lambda *_: settings_view(),
         ("PUT", "settings"): settings_put,
         ("GET", "check"): lambda b, q, _: gw.check(q.get("host", [""])[0]),
         ("POST", "byedpi-test"): lambda *_: {"results": gw.byedpi_test()},
@@ -161,6 +185,8 @@ def make_handler(gw: Gateway, dev: bool) -> type:
                     return
             try:
                 self._json(200, {"ok": True, **(handler(body, query, arg) or {})})
+            except state_mod.Conflict as exc:
+                self._json(409, {"ok": False, "conflict": True, "error": str(exc)})
             except USER_ERRORS as exc:
                 message = exc.args[0] if exc.args else str(exc)
                 self._json(400, {"ok": False, "error": str(message)})

@@ -50,13 +50,19 @@ class BypassMixin:
 
     def zapret_view(self) -> Json:
         return {**self.state["zapret"], "defaults": {"tls": zapret.DEFAULT_TLS, "quic": zapret.DEFAULT_QUIC},
-                "running": self.services["zapret"].running}
+                "running": self.services["zapret"].running, "version": state_mod.version(self.state["zapret"])}
 
     def set_zapret(self, payload: Json) -> Json:
         settings = state_mod.validate_zapret(payload)
         if not self.dev:
             zapret.dry_run(zapret.live_argv(settings, mask_wireguard=self._warp_masked(self.state)))
-        self.update(lambda s: s.update(zapret=settings))
+        expected = payload.get("version")
+
+        def mutate(s: Json) -> None:
+            state_mod.check_version(s["zapret"], expected, "zapret")
+            s["zapret"] = settings
+
+        self.update(mutate)
         return self.zapret_view()
 
     # --- подбор стратегии --------------------------------------------------------------------

@@ -30,6 +30,7 @@ export function render(root) {
   let rows = [];
   let saved = {};
   let filter = "";
+  let version = null; // отпечаток списка устройств
 
   const reload = h("button", { class: "btn", type: "button", svg: ICONS.refresh });
   reload.append("Обновить");
@@ -49,7 +50,8 @@ export function render(root) {
   const changed = () => bar.show(!same(payload(rows), saved));
 
   async function save() {
-    const result = await api("PUT", "devices", { devices: payload(rows) });
+    const result = await api("PUT", "devices", { devices: payload(rows), version });
+    version = result.version;
     rows = toRows(result.devices);
     saved = payload(rows);
     paint();
@@ -94,6 +96,7 @@ export function render(root) {
   async function load() {
     try {
       const data = await api("GET", "devices");
+      version = data.version;
       rows = toRows(data.devices);
       saved = payload(rows);
       paint();

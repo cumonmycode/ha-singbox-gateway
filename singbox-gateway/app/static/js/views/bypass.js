@@ -36,6 +36,8 @@ export function render(root) {
   let draft = null;
   let defaults = { tls: "", quic: "" };
   let zapretRunning = false;
+  let zapretVersion = null; // отпечатки разделов: сервер отклонит сохранение поверх чужих правок
+  let settingsVersions = {};
   let warpInfo = null;
   let search = { running: false };
   let pollTimer = null;
@@ -55,10 +57,13 @@ export function render(root) {
 
   async function save() {
     if (!same(draft.zapret, saved.zapret)) {
-      const answer = await api("PUT", "zapret", draft.zapret);
+      const answer = await api("PUT", "zapret", { ...draft.zapret, version: zapretVersion });
       zapretRunning = answer.running;
+      zapretVersion = answer.version;
     }
-    if (!same(draft.byedpi, saved.byedpi)) await api("PUT", "settings", { byedpi: draft.byedpi });
+    if (!same(draft.byedpi, saved.byedpi)) {
+      ({ versions: settingsVersions } = await api("PUT", "settings", { byedpi: draft.byedpi, versions: settingsVersions }));
+    }
     saved = clone(draft);
     paint();
     toast("Настройки обхода применены");
@@ -328,6 +333,8 @@ export function render(root) {
     .then(([zapret, settings, warp, searchStatus]) => {
       defaults = zapret.defaults;
       zapretRunning = zapret.running;
+      zapretVersion = zapret.version;
+      settingsVersions = settings.versions;
       warpInfo = warp;
       search = searchStatus;
       searchDomains = (search.domains || []).join("\n");

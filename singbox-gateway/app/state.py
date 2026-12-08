@@ -16,12 +16,13 @@
   vpn_fallback: пускать VPN-списки напрямую, пока VPN не отвечает
 """
 import copy
+import hashlib
 import ipaddress
 import json
 import os
 import re
 import tempfile
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import zapret as zapret_mod
 from .links import display_name
@@ -36,6 +37,26 @@ FINAL_ROUTES = ("direct", "proxy")
 DEFAULT_BYEDPI_ARGS = "--disorder 1 --split 3+s --tlsrec 1+s --auto=torst --timeout 3"
 MAC_RE = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
 MAX_NAME = 64
+
+class Conflict(Exception):
+    """Раздел настроек изменился после того, как его открыли в панели."""
+
+
+STALE_MESSAGE = ("{title}: настройки уже изменили в другой вкладке или на другом устройстве. "
+                 "Обновите страницу — ваши правки не сохранены.")
+
+
+def version(value: Any) -> str:
+    """Отпечаток содержимого раздела: панель возвращает его при сохранении."""
+    raw = json.dumps(value, sort_keys=True, ensure_ascii=False).encode()
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def check_version(current: Any, expected: Optional[str], title: str) -> None:
+    """Отказ, если раздел изменился с момента чтения. Без версии (старые клиенты, скрипты) — пропускаем."""
+    if expected is not None and expected != version(current):
+        raise Conflict(STALE_MESSAGE.format(title=title))
+
 
 DEFAULT_STATE: Json = {
     "subscriptions": [],

@@ -33,6 +33,7 @@ export function render(root) {
   let saved = null;
   let draft = null;
   let catalog = [];
+  let version = null; // отпечаток маршрутизации: сервер отклонит сохранение поверх чужих правок
   let activeGroup = "proxy";
   let listQuery = "";
   let onlyEnabled = false;
@@ -48,7 +49,8 @@ export function render(root) {
   const changed = () => bar.show(!same(draft, saved));
 
   async function save() {
-    const result = await api("PUT", "routing", draft);
+    const result = await api("PUT", "routing", { ...draft, version });
+    version = result.version;
     saved = clone(draft);
     changed();
     if (result.warnings && result.warnings.length) toast(`Применено с замечаниями: ${result.warnings.join("; ")}`, "error");
@@ -180,6 +182,7 @@ export function render(root) {
   api("GET", "routing")
     .then((data) => {
       catalog = data.catalog;
+      version = data.version;
       saved = { final: data.final, lists: data.lists, custom: data.custom };
       draft = clone(saved);
       paint();
