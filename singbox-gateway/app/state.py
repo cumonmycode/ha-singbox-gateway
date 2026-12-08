@@ -20,6 +20,7 @@ import re
 import tempfile
 from typing import Any, Dict, List, Tuple
 
+from .links import display_name
 from .rulesets import CATALOG
 
 Json = Dict[str, Any]
@@ -61,7 +62,17 @@ def load(path: str) -> Json:
     if not os.path.exists(path):
         return copy.deepcopy(DEFAULT_STATE)
     with open(path, encoding="utf-8") as handle:
-        return _merge(DEFAULT_STATE, json.load(handle))
+        return _decode_names(_merge(DEFAULT_STATE, json.load(handle)))
+
+
+def _decode_names(state: Json) -> Json:
+    """Чинит имена, сохранённые версиями до 0.2.4 без полного раскодирования."""
+    subscriptions = [
+        {**sub, "servers": [{**server, "tag": display_name(server["tag"])} if server.get("tag") else server
+                            for server in sub.get("servers", [])]}
+        for sub in state["subscriptions"]
+    ]
+    return {**state, "subscriptions": subscriptions, "selected": display_name(state.get("selected")) or "auto"}
 
 
 def save(path: str, state: Json) -> None:

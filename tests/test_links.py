@@ -49,6 +49,13 @@ class OtherProtocolsTest(unittest.TestCase):
         out = links.parse_link(HY2.replace("#HY", "&mport=443,20000-30000#HY"))
         self.assertEqual(out["server_ports"], ["443:443", "20000:30000"])
 
+    def test_double_encoded_name_is_fully_decoded(self):
+        out = links.parse_link(HY2.replace("#HY", "#%25F0%259F%25A4%2596%2520Claude%2520%25C2%25B7%2520Hysteria%25202"))
+        self.assertEqual(out["tag"], "🤖 Claude · Hysteria 2")
+
+    def test_name_with_literal_percent_is_kept(self):
+        self.assertEqual(links.display_name("Скидка 100%"), "Скидка 100%")
+
     def test_hy2_scheme_is_alias(self):
         self.assertEqual(links.parse_link(HY2.replace("hysteria2://", "hy2://"))["type"], "hysteria2")
 

@@ -76,6 +76,17 @@ class ValidationTest(unittest.TestCase):
             state.validate_byedpi({"enabled": True, "args": "--split 1; rm -rf /"})
         self.assertEqual(state.validate_byedpi({"enabled": False, "args": ""})["args"], state.DEFAULT_BYEDPI_ARGS)
 
+    def test_load_decodes_names_saved_by_old_versions(self):
+        data = copy.deepcopy(state.DEFAULT_STATE)
+        data["subscriptions"] = [{"id": "m", "servers": [dict(HY2, tag="%F0%9F%8C%8A%20Hysteria%20443")]}]
+        data["selected"] = "%F0%9F%8C%8A%20Hysteria%20443"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "state.json")
+            state.save(path, data)
+            loaded = state.load(path)
+        self.assertEqual(loaded["subscriptions"][0]["servers"][0]["tag"], "🌊 Hysteria 443")
+        self.assertEqual(loaded["selected"], "🌊 Hysteria 443")
+
     def test_duplicate_and_reserved_server_tags_are_renamed(self):
         data = copy.deepcopy(state.DEFAULT_STATE)
         data["subscriptions"] = [{"id": "a", "servers": [dict(VLESS), dict(VLESS)]},

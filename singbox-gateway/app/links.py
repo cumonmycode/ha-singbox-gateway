@@ -12,8 +12,23 @@ DEFAULT_FINGERPRINT = "chrome"
 SUPPORTED_SCHEMES = ("vless", "vmess", "trojan", "ss", "hysteria2", "hy2")
 
 
+MAX_UNQUOTE_ROUNDS = 3
+
+
 class LinkError(ValueError):
     """Ссылку на сервер не удалось разобрать."""
+
+
+def display_name(text: str) -> str:
+    """Имя сервера из #фрагмента ссылки. Некоторые панели кодируют его дважды
+    (%25F0…), поэтому раскодируем, пока что-то меняется."""
+    name = str(text or "")
+    for _ in range(MAX_UNQUOTE_ROUNDS):
+        decoded = unquote(name)
+        if decoded == name:
+            break
+        name = decoded
+    return name.strip()
 
 
 def b64decode(text: str) -> str:
@@ -120,7 +135,7 @@ def parse_vless(link: str) -> Json:
     if not uuid:
         raise LinkError("в ссылке VLESS нет UUID")
     base = {
-        "type": "vless", "tag": unquote(parts.fragment) or f"vless-{host}",
+        "type": "vless", "tag": display_name(parts.fragment) or f"vless-{host}",
         "server": host, "server_port": port or 443, "uuid": uuid, "packet_encoding": "xudp",
     }
     return _with_optional(base, flow=_param(query, "flow"),
@@ -133,7 +148,7 @@ def parse_trojan(link: str) -> Json:
     if not password:
         raise LinkError("в ссылке Trojan нет пароля")
     base = {
-        "type": "trojan", "tag": unquote(parts.fragment) or f"trojan-{host}",
+        "type": "trojan", "tag": display_name(parts.fragment) or f"trojan-{host}",
         "server": host, "server_port": port or 443, "password": password,
     }
     return _with_optional(base, tls=_query_tls(query, host, "tls"), transport=_query_transport(query))
@@ -148,7 +163,7 @@ def parse_vmess(link: str) -> Json:
     if not host or not data.get("id"):
         raise LinkError("в ссылке VMess нет адреса или UUID")
     base = {
-        "type": "vmess", "tag": str(data.get("ps") or f"vmess-{host}"),
+        "type": "vmess", "tag": display_name(data.get("ps")) or f"vmess-{host}",
         "server": host, "server_port": int(data.get("port") or 443),
         "uuid": str(data["id"]), "security": str(data.get("scy") or "auto"),
         "alter_id": int(data.get("aid") or 0),
@@ -173,7 +188,7 @@ def parse_shadowsocks(link: str) -> Json:
     if not method or not password or not host or not port.isdigit():
         raise LinkError("ссылка Shadowsocks повреждена")
     return {
-        "type": "shadowsocks", "tag": unquote(fragment) or f"ss-{host}",
+        "type": "shadowsocks", "tag": display_name(fragment) or f"ss-{host}",
         "server": host.strip("[]"), "server_port": int(port), "method": method, "password": password,
     }
 
@@ -189,7 +204,7 @@ def parse_hysteria2(link: str) -> Json:
     if _is_true(_param(query, "insecure")):
         tls["insecure"] = True
     outbound: Json = {
-        "type": "hysteria2", "tag": unquote(parts.fragment) or f"hy2-{host}",
+        "type": "hysteria2", "tag": display_name(parts.fragment) or f"hy2-{host}",
         "server": host, "server_port": port or 443, "password": password, "tls": tls,
     }
     obfs = _param(query, "obfs")
