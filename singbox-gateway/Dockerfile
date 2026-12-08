@@ -1,8 +1,10 @@
-ARG BUILD_FROM
-FROM ${BUILD_FROM}
+# Supervisor 2026.04+ не читает build.yaml, поэтому базовый образ и версии
+# заданы только здесь. FROM фиксированный: более старый Supervisor без build.yaml
+# подставил бы свой BUILD_FROM поверх значения ARG по умолчанию.
+FROM ghcr.io/home-assistant/amd64-base:3.23
 
-ARG SING_BOX_VERSION
-ARG BYEDPI_VERSION
+ARG SING_BOX_VERSION=1.14.8
+ARG BYEDPI_VERSION=17.3
 
 # ByeDPI работает под отдельным UID: sing-box исключает его трафик из TUN,
 # иначе соединения ByeDPI снова попадали бы в sing-box и зацикливались.
