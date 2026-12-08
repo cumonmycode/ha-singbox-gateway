@@ -1,4 +1,4 @@
-/* Sing-box Gateway — панель. Шрифты системные: панель работает без интернета. */
+/* Bifrost — панель. Шрифты системные: панель работает без интернета. */
 :root {
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
@@ -75,16 +75,14 @@ a { color: var(--accent); }
   max-width: 1180px; margin: 0 auto;
 }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand > div { min-width: 0; }  /* иначе подпись не обрезается и заезжает под значок состояния */
 .brand-mark {
   width: 34px; height: 34px; border-radius: 10px; flex: none;
-  background:
-    radial-gradient(circle at 30% 30%, rgba(255,255,255,.55), transparent 45%),
-    conic-gradient(from 210deg, var(--accent), var(--proxy), var(--accent));
-  box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
+  background: url("icon.svg") center / cover no-repeat;
 }
 .brand-name { font-weight: 700; letter-spacing: -.01em; font-size: 17px; }
 .brand-sub { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.topbar-right { display: flex; align-items: center; gap: 8px; }
+.topbar-right { display: flex; align-items: center; gap: 8px; flex: none; }
 
 .tabs {
   position: sticky; top: 0; z-index: 5;

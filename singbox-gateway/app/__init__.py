@@ -1,1 +1,1 @@
-"""Sing-box Gateway: шлюз и панель управления для Home Assistant."""
+"""Bifrost: шлюз и панель управления для Home Assistant."""

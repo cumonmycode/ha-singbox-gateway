@@ -1,11 +1,10 @@
-name: Sing-box Gateway
-version: "0.3.2"
+name: Bifrost
+version: "0.4.0"
 slug: singbox_gateway
 description: >-
-  Шлюз для домашней сети с панелью: подписки VLESS / Hysteria2 / Trojan,
-  выбор сервера, точечная маршрутизация через VPN, Cloudflare WARP,
-  обход DPI zapret2 с подбором стратегии и ByeDPI, соединения в реальном времени.
-url: https://github.com/SagerNet/sing-box
+  Умный шлюз обхода блокировок для всего дома: VPN по подпискам, Cloudflare WARP,
+  zapret2 и ByeDPI, свой маршрут для каждого сайта и живая карта соединений.
+url: https://github.com/cumonmycode/ha-singbox-gateway
 arch:
   - amd64
 init: false
@@ -14,8 +13,8 @@ boot: auto
 # Панель открывается в боковом меню Home Assistant.
 ingress: true
 ingress_port: 8099
-panel_icon: mdi:shield-lock-outline
-panel_title: VPN-шлюз
+panel_icon: mdi:looks
+panel_title: Bifrost
 # Шлюзу нужна сеть хоста, TUN-устройство и права на маршруты/nftables.
 host_network: true
 full_access: true

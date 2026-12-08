@@ -1,0 +1,7 @@
+configuration:
+  lan_interface:
+    name: Network interface
+    description: >-
+      Usually leave empty — the gateway finds the interface with internet access
+      itself. Servers, routing and DHCP are configured in the Bifrost panel
+      in the sidebar.

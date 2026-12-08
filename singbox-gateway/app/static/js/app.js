@@ -45,7 +45,7 @@ function show(id) {
     else tab.removeAttribute("aria-current");
   }
   viewRoot.replaceChildren();
-  document.title = `${view.title} — Sing-box Gateway`;
+  document.title = `${view.title} — Bifrost`;
   cleanup = view.module.render(viewRoot, { go, refreshStatus }) || null;
   window.scrollTo({ top: 0 });
 }
