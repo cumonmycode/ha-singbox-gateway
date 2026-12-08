@@ -12,6 +12,7 @@ import shutil  # noqa: E402
 from app import builtin_lists, config_builder, connections, state, strategy_search, warp, zapret  # noqa: E402
 from app.rulesets import CATALOG, SECTIONS, RuleSets  # noqa: E402
 
+SING_BOX = os.environ.get("SING_BOX") or shutil.which("sing-box")
 KEY_A = "A" * 43 + "="
 KEY_B = "B" * 42 + "A="
 VLESS = {"type": "vless", "tag": "NL", "server": "nl.example.com", "server_port": 443,
@@ -154,6 +155,29 @@ class BuildBypassTest(unittest.TestCase):
         self.assertLess(targets.index("zapret"), targets.index("warp"))
         self.assertLess(targets.index("warp"), len(targets) - 1 - targets[::-1].index("proxy"))
 
+    def test_unrecognized_quic_is_rejected_after_all_lists(self):
+        config, _ = config_builder.build(self.state, self.env)
+        rules = config["route"]["rules"]
+        self.assertEqual(rules[-1], config_builder.UNRECOGNIZED_QUIC_RULE)
+        self.assertEqual(rules[-1]["action"], "reject")
+
+    @unittest.skipUnless(SING_BOX, "нужен sing-box (переменная SING_BOX)")
+    def test_config_passes_sing_box_check(self):
+        import json
+        import subprocess
+        self.state["zapret"]["enabled"] = False  # routing_mark есть только в Linux
+        self.state["warp"]["mask"] = False
+        config, _ = config_builder.build(self.state, self.env)
+        config["inbounds"] = [{"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": 1}]
+        config["route"]["rule_set"] = []
+        config["route"]["rules"] = [r for r in config["route"]["rules"] if "rule_set" not in r]
+        config["dns"]["rules"] = [r for r in config["dns"]["rules"] if "rule_set" not in r]
+        path = os.path.join(self.tmp.name, "check.json")
+        with open(path, "w") as f:
+            json.dump(config, f)
+        result = subprocess.run([SING_BOX, "check", "-c", path], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_mask_without_zapret_warns(self):
         self.state["zapret"]["enabled"] = False
         self.state["routing"]["lists"] = {}
@@ -211,9 +235,6 @@ class ConnectionsTest(unittest.TestCase):
 
 
 DOMAIN_RE = re.compile(r"^([a-z0-9-]+\.)+[a-z0-9-]{2,}$")
-SING_BOX = os.environ.get("SING_BOX") or shutil.which("sing-box")
-
-
 class BuiltinListsTest(unittest.TestCase):
     def test_catalog_has_builtin_lists_in_known_sections(self):
         for name in ("chatgpt", "claude", "reddit", "twitch", "google", "youtube", "russia_inside"):
@@ -233,7 +254,10 @@ class BuiltinListsTest(unittest.TestCase):
 
     def test_source_includes_ip_rules_only_when_present(self):
         self.assertEqual(len(builtin_lists.source("claude")["rules"]), 1)
-        self.assertIn({"ip_cidr": ["172.217.0.0/16", "216.58.192.0/19"]}, builtin_lists.source("google")["rules"])
+        ip_rule = builtin_lists.source("google")["rules"][1]["ip_cidr"]
+        for cidr in ("172.217.0.0/16", "216.58.192.0/19", "64.233.160.0/19", "142.250.0.0/15", "173.194.0.0/16"):
+            self.assertIn(cidr, ip_rule)
+        self.assertIn("app-analytics-services.com", builtin_lists.BUILTIN["google"].domains)
 
     @unittest.skipUnless(SING_BOX, "нужен sing-box (переменная SING_BOX)")
     def test_builtin_lists_compile_and_match(self):
@@ -243,6 +267,7 @@ class BuiltinListsTest(unittest.TestCase):
             self.assertEqual(rulesets.with_domains(["google", "claude"]), ["google", "claude"])
             self.assertEqual(rulesets.match("api.anthropic.com", ["claude", "chatgpt"]), ["claude"])
             self.assertEqual(rulesets.match("172.217.1.1", ["google"]), ["google"])
+            self.assertEqual(rulesets.match("64.233.163.138", ["google"]), ["google"])
             mtime = os.path.getmtime(rulesets.path("claude"))
             rulesets.ensure(["claude"], force=True)
             self.assertEqual(os.path.getmtime(rulesets.path("claude")), mtime)

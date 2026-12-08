@@ -13,6 +13,12 @@ class BuiltinList(NamedTuple):
     ip_cidr: Tuple[str, ...] = ()
 
 
+# Собственные сети Google (AS15169) без Google Cloud: там чужие сайты.
+GOOGLE_NETWORKS = (
+    "64.233.160.0/19", "66.102.0.0/20", "66.249.64.0/19", "72.14.192.0/18", "74.125.0.0/16",
+    "108.177.0.0/17", "142.250.0.0/15", "172.217.0.0/16", "172.253.0.0/16", "173.194.0.0/16",
+    "209.85.128.0/17", "216.58.192.0/19", "216.239.32.0/19")
+
 SOCIAL = "Соцсети и мессенджеры"
 VIDEO = "Видео и музыка"
 AI = "ИИ-сервисы"
@@ -85,8 +91,8 @@ BUILTIN: Dict[str, BuiltinList] = {
         "gvt1.com", "gvt2.com", "gvt3.com", "google-analytics.com", "googletagmanager.com",
         "googlesyndication.com", "googleadservices.com", "doubleclick.net", "recaptcha.net", "gmail.com",
         "googlemail.com", "firebaseio.com", "firebaseapp.com", "app-measurement.com", "crashlytics.com",
-        "android.com", "withgoogle.com", "goo.gl", "1e100.net"),
-        ("172.217.0.0/16", "216.58.192.0/19")),
+        "android.com", "withgoogle.com", "goo.gl", "1e100.net", "app-analytics-services.com"),
+        GOOGLE_NETWORKS),
 }
 
 

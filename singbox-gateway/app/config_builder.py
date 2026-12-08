@@ -106,6 +106,17 @@ def _device_ips(state: Json, mode: str) -> List[str]:
 BYPASS_ROUTES = (("byedpi", "ByeDPI"), ("zapret", "zapret"), ("warp", "WARP"))
 
 
+# QUIC, в котором шлюз не распознал имя сайта и который не попал ни в один список по IP.
+# Без правила он уходит по маршруту по умолчанию, и если адрес подменён сторонним DNS
+# (например, 240.0.0.x) или заблокирован, приложение секундами ждёт ответа в пустоту.
+# Отказ сразу переводит приложение на TCP, где имя распознаётся надёжно.
+UNRECOGNIZED_QUIC_RULE: Json = {
+    "type": "logical", "mode": "and",
+    "rules": [{"network": "udp", "port": 443}, {"domain_regex": [".+"], "invert": True}],
+    "action": "reject",
+}
+
+
 def _route_rules(state: Json, groups: Dict[str, List[Json]], proxy: Optional[str],
                  enabled: Dict[str, bool], warnings: List[str]) -> List[Json]:
     result: List[Json] = [
@@ -141,6 +152,7 @@ def _route_rules(state: Json, groups: Dict[str, List[Json]], proxy: Optional[str
         warnings.append("группа VPN не работает: добавьте подписку или сервер")
     elif proxy:
         result.extend({**m, "outbound": proxy} for m in groups["proxy"])
+    result.append(UNRECOGNIZED_QUIC_RULE)
     return result
 
 
