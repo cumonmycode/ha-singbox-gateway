@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sing-box Gateway</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Тема ставится до отрисовки, чтобы не мигало.
+    document.documentElement.dataset.theme = localStorage.getItem("sbg-theme") || "auto";
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <div class="brand-name">Sing-box Gateway</div>
+        <div class="brand-sub" id="header-sub">загрузка…</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="chip" id="header-state">…</span>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Тема оформления" aria-label="Тема оформления"></button>
+    </div>
+  </header>
+  <nav class="tabs" id="tabs" aria-label="Разделы"></nav>
+  <main id="view" class="view" tabindex="-1"></main>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+build_from:
+  amd64: ghcr.io/home-assistant/amd64-base:3.23
+args:
+  SING_BOX_VERSION: "1.14.8"
+  BYEDPI_VERSION: "17.3"
