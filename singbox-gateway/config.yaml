@@ -1,5 +1,5 @@
 name: Sing-box Gateway
-version: "0.2.1"
+version: "0.2.2"
 slug: singbox_gateway
 description: >-
   Шлюз для домашней сети с панелью: подписки VLESS / Hysteria2 / Trojan,
