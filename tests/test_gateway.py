@@ -122,7 +122,9 @@ class BuildTest(unittest.TestCase):
     def test_selector_defaults_to_auto_and_lists_all_servers(self):
         config, _ = self.build()
         selector = next(o for o in config["outbounds"] if o["tag"] == "proxy")
-        self.assertEqual(selector["outbounds"], ["auto", "NL", "FI"])
+        self.assertEqual(selector["outbounds"], ["auto", "NL", "FI", "direct"])
+        urltest = next(o for o in config["outbounds"] if o["tag"] == "auto")
+        self.assertNotIn("direct", urltest["outbounds"])
         self.assertEqual(selector["default"], "auto")
 
     def test_selected_server_becomes_default(self):

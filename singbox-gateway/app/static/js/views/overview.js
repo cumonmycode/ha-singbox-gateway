@@ -26,7 +26,7 @@ function connectHelp(status) {
   const ip = status.network.ip;
   return h("div", { class: "card" },
     h("h2", {}, "Как пустить устройство через шлюз"),
-    h("p", { class: "card-sub" }, "Шлюз работает рядом с роутером Huawei и не мешает остальным устройствам."),
+    h("p", { class: "card-sub" }, "Шлюз работает рядом с вашим роутером и не мешает остальным устройствам."),
     h("ol", { class: "steps" },
       h("li", {}, "В настройках Wi-Fi устройства выберите ручную настройку IP (или «Статический»)."),
       h("li", {}, "Маршрутизатор (шлюз): ", h("span", { class: "kbd" }, ip), ", DNS: ", h("span", { class: "kbd" }, ip), "."),
@@ -59,14 +59,16 @@ export function render(root, ctx) {
     previous = { time: now, download: traffic.download, upload: traffic.upload };
 
     const auto = status.active === "auto";
+    const fallback = status.fallback && status.fallback.active;
     let serverName = "Нет серверов";
     if (status.servers) serverName = auto ? status.auto_now || "подбирается…" : status.active || status.selected;
+    if (fallback) serverName = "Напрямую — VPN не отвечает";
     const hero = h("div", { class: "card hero-main" },
       h("div", { class: "hero-label" }, "VPN-трафик идёт через"),
       h("div", { class: "hero-value" }, serverName),
       h("div", { class: "row" },
-        h("span", { class: `chip ${auto ? "tone-proxy" : ""}` },
-          status.servers ? (auto ? "Автовыбор самого быстрого" : "Выбран вручную") : "Добавьте подписку"),
+        h("span", { class: `chip ${fallback ? "warn" : auto ? "tone-proxy" : ""}` },
+          fallback ? "Резерв" : status.servers ? (auto ? "Автовыбор самого быстрого" : "Выбран вручную") : "Добавьте подписку"),
         h("button", { class: "btn btn-sm", type: "button", onclick: () => ctx.go("servers") },
           status.servers ? "Сменить сервер" : "Добавить")),
       h("div", { class: "stats" },
@@ -83,6 +85,12 @@ export function render(root, ctx) {
     const notices = [];
     if (status.last_error) {
       notices.push(h("div", { class: "notice bad" }, h("strong", {}, "Настройки не применились. "), status.last_error));
+    }
+    if (fallback) {
+      const since = new Date(status.fallback.since * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+      notices.push(h("div", { class: "notice warn" }, h("strong", {}, `VPN не отвечает с ${since}. `),
+        "Сайты из VPN-списков пока идут напрямую, без обхода. Шлюз проверяет серверы каждые полминуты "
+        + "и вернётся на VPN сам."));
     }
     if (status.warnings && status.warnings.length) {
       notices.push(h("div", { class: "notice warn" }, h("strong", {}, "Обратите внимание"),

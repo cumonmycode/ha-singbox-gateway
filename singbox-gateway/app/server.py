@@ -28,7 +28,7 @@ def build_routes(gw: Gateway) -> Dict[Tuple[str, str], Callable[..., Any]]:
     """(метод, путь) → обработчик(body, query, arg). arg — часть пути после последнего «/»."""
 
     def settings_put(body: Json, *_: Any) -> Json:
-        """Сохраняет только переданные части: сеть, ByeDPI, период обновления подписок."""
+        """Сохраняет только переданные части: сеть, ByeDPI, период обновления подписок, резерв VPN."""
         changes: Json = {}
         if "network" in body:
             changes["network"] = state_mod.validate_network(body.get("network") or {})
@@ -39,8 +39,11 @@ def build_routes(gw: Gateway) -> Dict[Tuple[str, str], Callable[..., Any]]:
             if not 1 <= hours <= 168:
                 raise ValueError("обновление подписок: от 1 до 168 часов")
             changes["refresh_hours"] = hours
+        if "vpn_fallback" in body:
+            changes["vpn_fallback"] = bool(body.get("vpn_fallback"))
         if changes:
-            gw.update(lambda s: s.update(changes))
+            # Резерв VPN действует без перезапуска sing-box: его читает фоновая проверка.
+            gw.update(lambda s: s.update(changes), apply=set(changes) != {"vpn_fallback"})
         return {"saved": True}
 
     def devices_put(body: Json, *_: Any) -> Json:
@@ -69,7 +72,8 @@ def build_routes(gw: Gateway) -> Dict[Tuple[str, str], Callable[..., Any]]:
         ("GET", "devices"): lambda *_: {"devices": gw.devices_view()},
         ("PUT", "devices"): devices_put,
         ("GET", "settings"): lambda *_: {"network": gw.state["network"], "byedpi": gw.state["byedpi"],
-                                         "refresh_hours": gw.state["refresh_hours"]},
+                                         "refresh_hours": gw.state["refresh_hours"],
+                                         "vpn_fallback": gw.state["vpn_fallback"]},
         ("PUT", "settings"): settings_put,
         ("GET", "check"): lambda b, q, _: gw.check(q.get("host", [""])[0]),
         ("POST", "byedpi-test"): lambda *_: {"results": gw.byedpi_test()},

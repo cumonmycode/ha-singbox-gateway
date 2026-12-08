@@ -1,4 +1,4 @@
-// Сеть: DHCP, DNS и обновление подписок. ByeDPI — на вкладке «Обход».
+// Сеть: DHCP, DNS, резерв на случай отказа VPN и обновление подписок. ByeDPI — на вкладке «Обход».
 import { api, clone, field, h, pageHead, same, saveBar, toast, toggle } from "../lib.js";
 
 const DNS_HINTS = ["1.1.1.1", "1.0.0.1", "8.8.8.8", "9.9.9.9"];
@@ -41,7 +41,7 @@ export function render(root) {
       field("Конец диапазона", input(draft.network.dhcp_end, (v) => { draft.network.dhcp_end = v; changed(); },
         { placeholder: subnetHost(ip, DHCP_LAST), inputmode: "decimal" })));
     const warning = h("div", { class: "notice warn", style: "margin-top:14px" },
-      h("strong", {}, "Перед включением "), "выключите DHCP-сервер в настройках роутера Huawei (раздел LAN / DHCP), "
+      h("strong", {}, "Перед включением "), "выключите DHCP-сервер в настройках роутера (обычно раздел LAN или DHCP), "
       + "иначе в сети будет два сервера и устройства получат случайные настройки. Диапазон — в той же подсети, "
       + "без пересечения с закреплёнными адресами.");
     range.classList.toggle("hidden", !draft.network.dhcp_enabled);
@@ -73,6 +73,16 @@ export function render(root) {
           { placeholder: "1.1.1.1", list: "dns-hints" }), "IP-адрес сервера с поддержкой DNS-over-HTTPS.")));
   }
 
+  function fallbackCard() {
+    return h("div", { class: "card" },
+      h("div", { class: "card-head" },
+        h("div", {}, h("h2", {}, "Если VPN не отвечает"),
+          h("div", { class: "card-sub" }, "Шлюз проверяет серверы каждые полминуты. Если VPN молчит дольше минуты, "
+            + "сайты из VPN-списков временно идут напрямую — интернет не пропадает, просто без обхода. "
+            + "Как только VPN снова ответит, всё вернётся само. Выключите, если трафик не должен уходить мимо VPN.")),
+        toggle("Пускать напрямую", draft.vpn_fallback, (on) => { draft.vpn_fallback = on; changed(); })));
+  }
+
   function refreshCard() {
     return h("div", { class: "card" },
       h("h2", {}, "Подписки и списки"),
@@ -85,14 +95,15 @@ export function render(root) {
   }
 
   function paint() {
-    body.replaceChildren(h("div", { class: "stack" }, dhcpCard(), dnsCard(), refreshCard()));
+    body.replaceChildren(h("div", { class: "stack" }, dhcpCard(), dnsCard(), fallbackCard(), refreshCard()));
     changed();
   }
 
   Promise.all([api("GET", "settings"), api("GET", "status").catch(() => null)])
     .then(([settings, currentStatus]) => {
       status = currentStatus;
-      saved = { network: settings.network, refresh_hours: settings.refresh_hours };
+      saved = { network: settings.network, refresh_hours: settings.refresh_hours,
+        vpn_fallback: settings.vpn_fallback !== false };
       draft = clone(saved);
       paint();
     })

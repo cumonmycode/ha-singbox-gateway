@@ -13,6 +13,7 @@
   zapret: {enabled, tls, quic, profiles: [{name, domains, tls, quic}]}
   warp: {enabled, mask, private_key, address_v4, address_v6, peer_public_key, endpoint, reserved, account_id}
   refresh_hours: часы между обновлениями подписок
+  vpn_fallback: пускать VPN-списки напрямую, пока VPN не отвечает
 """
 import copy
 import ipaddress
@@ -52,6 +53,7 @@ DEFAULT_STATE: Json = {
     "warp": {"enabled": False, "mask": False, "private_key": "", "address_v4": "", "address_v6": "",
              "peer_public_key": "", "endpoint": "", "reserved": [0, 0, 0], "account_id": ""},
     "refresh_hours": 12,
+    "vpn_fallback": True,
 }
 
 

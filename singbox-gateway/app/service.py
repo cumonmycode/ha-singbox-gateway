@@ -10,11 +10,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional
 
-from . import devices, rules, state as state_mod, subscriptions
+from . import devices, failover, rules, state as state_mod, subscriptions
 from .bypass import BypassMixin
 from .clash import ClashClient
 from .config_builder import BYEDPI_PORT, CLASH_API, DNS_PORT, BuildEnv, Network, build
 from .connections import ConnectionTracker
+from .failover import FailoverState
 from .links import parse_links
 from .processes import LogBuffer, Service
 from .rulesets import CATALOG, RuleSets
@@ -61,6 +62,7 @@ class Gateway(BypassMixin):
         self.search = StrategySearch(self.log.add)
         self.tracker = ConnectionTracker(self.clash, self._device_names)
         self._names_cache: tuple = (0.0, {})
+        self.failover = FailoverState()
 
     # --- служебное -------------------------------------------------------------
     def _secret(self) -> str:
@@ -148,6 +150,9 @@ class Gateway(BypassMixin):
             self._ensure_service("sing-box", [self.sing_box, "run", "-c", self.config_path], force=True)
             if not self._wait_api():
                 warnings.append(self._startup_problem())
+            elif self.failover.active:
+                # Новый sing-box стартует с выбранным сервером, а VPN всё ещё не отвечает.
+                self.clash.select(failover.DIRECT)
             self.warnings = warnings
             self.last_error = None
             self.last_apply = time.time()
@@ -229,6 +234,8 @@ class Gateway(BypassMixin):
         if tag != "auto" and tag not in tags:
             raise ValueError("сервер не найден")
         self.clash.select(tag)
+        with self.lock:
+            self.failover = FailoverState()  # ручной выбор отменяет резерв; проверка решит заново
         self.update(lambda s: s.update(selected=tag), apply=False)
 
     def test_delays(self) -> Dict[str, Optional[int]]:
@@ -264,6 +271,8 @@ class Gateway(BypassMixin):
             "servers": len(state_mod.all_servers(self.state)),
             "subscriptions": len(self.state["subscriptions"]),
             "warnings": self.warnings, "last_apply": self.last_apply, "last_error": self.last_error,
+            "fallback": {"enabled": bool(self.state.get("vpn_fallback")), "active": self.failover.active,
+                         "since": self.failover.since},
             "dev": self.dev,
         }
 
@@ -326,3 +335,45 @@ class Gateway(BypassMixin):
                 self._rulesets_checked = time.time()
                 for error in self.rulesets.ensure(self.state["routing"]["lists"], force=True):
                     self.log.add("gateway", error)
+
+    # --- резерв VPN -------------------------------------------------------------------
+    def watch_vpn(self) -> None:
+        """Каждые полминуты проверяет VPN и при отказе пускает VPN-списки напрямую."""
+        while True:
+            time.sleep(failover.CHECK_INTERVAL)
+            try:
+                self.failover_tick()
+            except Exception as exc:  # noqa: BLE001 — поток не должен умирать от разовой ошибки
+                self.log.add("gateway", f"проверка VPN: {exc}")
+
+    def _vpn_healthy(self) -> Optional[bool]:
+        """True/False — отвечает ли VPN; None — проверять нечего (нет серверов или sing-box не готов)."""
+        if not state_mod.all_servers(self.state) or self.clash.traffic() is None:
+            return None
+        results = self.test_delays()
+        selected = self.state["selected"]
+        if selected in results:
+            return bool(results[selected])
+        return any(results.values())
+
+    def failover_tick(self) -> None:
+        if not self.state.get("vpn_fallback"):
+            if self.failover.active:
+                self._restore_vpn("резерв выключен в настройках")
+            return
+        healthy = self._vpn_healthy()
+        if healthy is None:
+            return
+        with self.lock:
+            self.failover, action = failover.step(self.failover, healthy, time.time())
+            if action == failover.FALLBACK:
+                self.clash.select(failover.DIRECT)
+                self.log.add("gateway", "VPN не отвечает: сайты из VPN-списков временно идут напрямую")
+            elif action == failover.RESTORE:
+                self._restore_vpn("VPN снова отвечает")
+
+    def _restore_vpn(self, reason: str) -> None:
+        with self.lock:
+            self.failover = FailoverState()
+            self.clash.select(self.state["selected"])
+            self.log.add("gateway", f"{reason}: VPN-списки снова идут через VPN")

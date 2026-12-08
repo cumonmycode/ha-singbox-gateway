@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import rules, warp
 from .rulesets import RuleSets
+from .failover import DIRECT
 from .state import GROUPS, all_servers
 from .zapret import ZAPRET_MARK
 
@@ -61,7 +62,8 @@ def _outbounds(state: Json) -> Tuple[List[Json], Optional[str]]:
     selected = state.get("selected") if state.get("selected") in tags else "auto"
     outbounds.append({"type": "urltest", "tag": "auto", "outbounds": tags,
                       "url": URLTEST_URL, "interval": URLTEST_INTERVAL})
-    outbounds.append({"type": "selector", "tag": "proxy", "outbounds": ["auto", *tags],
+    # direct в конце — запасной путь: на него шлюз переключается, если VPN не отвечает (failover.py).
+    outbounds.append({"type": "selector", "tag": "proxy", "outbounds": ["auto", *tags, DIRECT],
                       "default": selected, "interrupt_exist_connections": True})
     return outbounds, "proxy"
 

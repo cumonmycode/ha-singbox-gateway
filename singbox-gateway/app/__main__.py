@@ -30,6 +30,7 @@ def main() -> int:
         gateway.log.add("gateway", f"настройки не применены, исправьте их в панели: {exc}")
 
     threading.Thread(target=gateway.background, name="background", daemon=True).start()
+    threading.Thread(target=gateway.watch_vpn, name="vpn-failover", daemon=True).start()
     server = serve(gateway, int(os.environ.get("PORT", "8099")), dev)
 
     def stop(*_: Any) -> None:
