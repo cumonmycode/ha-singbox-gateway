@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "singbox-gateway"))
-from app import config_builder, rules, state  # noqa: E402
+from app import config_builder, rules, state, warp, zapret  # noqa: E402
 from app.rulesets import RuleSets  # noqa: E402
 
 VLESS = {"type": "vless", "tag": "NL", "server": "nl.example.com", "server_port": 443,
@@ -132,7 +132,8 @@ class BuildTest(unittest.TestCase):
 
     def test_route_order_block_direct_byedpi_proxy(self):
         config, _ = self.build()
-        targets = [r.get("outbound") or r.get("action") for r in config["route"]["rules"][4:]]
+        targets = [r.get("outbound") or r.get("action") for r in config["route"]["rules"][4:]
+                   if r.get("domain") != [warp.API_HOST]]
         self.assertEqual(targets[0], "reject")
         self.assertLess(targets.index("direct"), targets.index("byedpi"))
         self.assertLess(targets.index("byedpi"), targets.index("proxy"))

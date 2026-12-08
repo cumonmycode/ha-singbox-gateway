@@ -145,6 +145,8 @@ export function formatDate(timestamp) {
 
 export const ROUTES = {
   proxy: { label: "VPN", long: "Через VPN", tone: "proxy" },
+  warp: { label: "WARP", long: "Через WARP", tone: "warp" },
+  zapret: { label: "zapret", long: "Через zapret", tone: "zapret" },
   byedpi: { label: "ByeDPI", long: "Через ByeDPI", tone: "byedpi" },
   direct: { label: "Напрямую", long: "Напрямую", tone: "direct" },
   block: { label: "Блок", long: "Заблокировано", tone: "block" },

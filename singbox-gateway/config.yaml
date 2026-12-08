@@ -1,9 +1,10 @@
 name: Sing-box Gateway
-version: "0.2.4"
+version: "0.3.0"
 slug: singbox_gateway
 description: >-
   Шлюз для домашней сети с панелью: подписки VLESS / Hysteria2 / Trojan,
-  выбор сервера, точечная маршрутизация через VPN и обход замедлений ByeDPI.
+  выбор сервера, точечная маршрутизация через VPN, Cloudflare WARP,
+  обход DPI zapret2 с подбором стратегии и ByeDPI, соединения в реальном времени.
 url: https://github.com/SagerNet/sing-box
 arch:
   - amd64

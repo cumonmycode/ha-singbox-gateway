@@ -4,6 +4,8 @@ import { ICONS } from "./icons.js";
 import * as overview from "./views/overview.js";
 import * as servers from "./views/servers.js";
 import * as routing from "./views/routing.js";
+import * as bypass from "./views/bypass.js";
+import * as connections from "./views/connections.js";
 import * as devices from "./views/devices.js";
 import * as network from "./views/network.js";
 import * as logs from "./views/logs.js";
@@ -12,6 +14,8 @@ const VIEWS = [
   { id: "overview", title: "Обзор", module: overview },
   { id: "servers", title: "Серверы", module: servers },
   { id: "routing", title: "Маршрутизация", module: routing },
+  { id: "bypass", title: "Обход", module: bypass },
+  { id: "connections", title: "Соединения", module: connections },
   { id: "devices", title: "Устройства", module: devices },
   { id: "network", title: "Сеть", module: network },
   { id: "logs", title: "Журнал", module: logs },

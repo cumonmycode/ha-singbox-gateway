@@ -5,13 +5,17 @@ import { ICONS } from "../icons.js";
 const LIST_OPTIONS = [
   { value: "off", label: "Выкл" },
   { value: "proxy", label: "VPN", tone: "proxy", hint: "Через VPN-сервер" },
-  { value: "byedpi", label: "ByeDPI", tone: "byedpi", hint: "Напрямую с обходом замедления (YouTube, Discord)" },
+  { value: "warp", label: "WARP", tone: "warp", hint: "Через Cloudflare WARP (бесплатный WireGuard)" },
+  { value: "zapret", label: "zapret", tone: "zapret", hint: "Напрямую с обходом DPI через zapret2" },
+  { value: "byedpi", label: "ByeDPI", tone: "byedpi", hint: "Напрямую с обходом замедления через ByeDPI" },
   { value: "direct", label: "Напрямую", tone: "direct", hint: "Всегда без VPN" },
   { value: "block", label: "Блок", tone: "block", hint: "Не открывать вовсе" },
 ];
 const GROUP_HINTS = {
   proxy: "Сайты, которые всегда открываются через VPN.",
-  byedpi: "Сайты, которые открываются напрямую, но с обходом замедления.",
+  warp: "Сайты, которые идут через Cloudflare WARP: зарубежный адрес без своего VPN-сервера.",
+  zapret: "Сайты, которые открываются напрямую, а zapret обманывает фильтр провайдера.",
+  byedpi: "Сайты, которые открываются напрямую, но с обходом замедления через ByeDPI.",
   direct: "Сайты, которые никогда не идут через VPN — банки, Госуслуги, локальные сервисы.",
   block: "Сайты, которые шлюз не откроет — реклама, трекеры.",
 };

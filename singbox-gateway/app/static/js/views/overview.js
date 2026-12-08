@@ -6,6 +6,7 @@ const POLL_MS = 2000;
 const SERVICE_TITLES = {
   "sing-box": ["sing-box", "VPN-маршрутизация и DNS"],
   byedpi: ["ByeDPI", "Обход замедлений без VPN"],
+  zapret: ["zapret", "Обход DPI без VPN"],
   dnsmasq: ["DHCP", "Раздача адресов устройствам"],
 };
 

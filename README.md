@@ -4,9 +4,11 @@
 
 - подписки и отдельные ссылки VLESS (Reality, TLS), VMess, Trojan, Shadowsocks, Hysteria2;
 - выбор сервера внутри подписки или автовыбор самого быстрого;
-- точечная маршрутизация: готовые списки сайтов (заблокированное в РФ, YouTube, Telegram, Discord и другие) и свои списки — через VPN, через ByeDPI, напрямую или в блок;
+- точечная маршрутизация: готовые списки сайтов (заблокированное в РФ, YouTube, Telegram, Discord и другие) и свои списки — через VPN, WARP, zapret, ByeDPI, напрямую или в блок;
 - режим для каждого устройства: по правилам, всё через VPN или напрямую;
-- ByeDPI для обхода замедлений без VPN;
+- обход DPI без VPN: zapret2 (профили по сайтам и подбор стратегии в панели) и ByeDPI;
+- Cloudflare WARP: регистрация в один клик или свой конфиг WireGuard, маскировка от DPI;
+- соединения в реальном времени: какой сайт, с какого устройства и каким маршрутом;
 - DHCP по желанию — чтобы все устройства пошли через шлюз без ручной настройки.
 
 Всё настраивается в панели «VPN-шлюз» в боковом меню Home Assistant.
@@ -30,4 +32,5 @@
 
 - [sing-box](https://github.com/SagerNet/sing-box) — маршрутизация и VPN-протоколы.
 - [ByeDPI](https://github.com/hufrea/byedpi) — обход DPI.
+- [zapret2](https://github.com/bol-van/zapret2) — обход DPI (nfqws2).
 - Списки сайтов — [itdoginfo/allow-domains](https://github.com/itdoginfo/allow-domains).

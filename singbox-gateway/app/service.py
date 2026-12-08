@@ -11,11 +11,14 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional
 
 from . import devices, rules, state as state_mod, subscriptions
+from .bypass import BypassMixin
 from .clash import ClashClient
 from .config_builder import BYEDPI_PORT, CLASH_API, DNS_PORT, BuildEnv, Network, build
+from .connections import ConnectionTracker
 from .links import parse_links
 from .processes import LogBuffer, Service
 from .rulesets import CATALOG, RuleSets
+from .strategy_search import StrategySearch
 
 Json = Dict[str, Any]
 
@@ -32,7 +35,7 @@ class ApplyError(RuntimeError):
     """Новый конфиг не прошёл проверку sing-box."""
 
 
-class Gateway:
+class Gateway(BypassMixin):
     def __init__(self, network: Network, data_dir: str, sing_box: str, dev: bool = False,
                  auto_redirect: bool = True) -> None:
         self.network = network
@@ -41,7 +44,7 @@ class Gateway:
         self.sing_box = sing_box
         self.dev = dev
         self.log = LogBuffer()
-        self.services = {name: Service(name, self.log) for name in ("sing-box", "byedpi", "dnsmasq")}
+        self.services = {name: Service(name, self.log) for name in ("sing-box", "byedpi", "zapret", "dnsmasq")}
         self._argv: Dict[str, Optional[List[str]]] = {}
         self.lock = threading.RLock()
         self.state_path = os.path.join(data_dir, "state.json")
@@ -55,6 +58,9 @@ class Gateway:
         self.last_error: Optional[str] = None
         self.delays: Dict[str, Optional[int]] = {}
         self._rulesets_checked = time.time()
+        self.search = StrategySearch(self.log.add)
+        self.tracker = ConnectionTracker(self.clash, self._device_names)
+        self._names_cache: tuple = (0.0, {})
 
     # --- служебное -------------------------------------------------------------
     def _secret(self) -> str:
@@ -137,6 +143,7 @@ class Gateway:
                 self.log.add("gateway", f"конфиг отклонён: {exc}")
                 raise
             self._ensure_service("byedpi", self._byedpi_argv())
+            self._apply_zapret(warnings)
             self._ensure_service("dnsmasq", self._dnsmasq_argv())
             self._ensure_service("sing-box", [self.sing_box, "run", "-c", self.config_path], force=True)
             if not self._wait_api():
@@ -169,6 +176,7 @@ class Gateway:
     def shutdown(self) -> None:
         for service in self.services.values():
             service.stop()
+        self._stop_zapret()
 
     # --- подписки и серверы -----------------------------------------------------------
     @staticmethod
@@ -276,7 +284,7 @@ class Gateway:
         except ValueError:
             pass
         routing = self.state["routing"]
-        for group in ("block", "direct", "byedpi", "proxy"):
+        for group in ("block", "direct", "byedpi", "zapret", "warp", "proxy"):
             fields, _ = rules.classify(routing["custom"].get(group, ""))
             if rules.matches_custom(fields, host):
                 return {"host": host, "route": group, "reason": "ваш список"}

@@ -1,13 +1,6 @@
-// Сеть: DHCP, DNS, ByeDPI и обновление подписок.
-import { api, busy, clone, field, h, pageHead, same, saveBar, toast, toggle } from "../lib.js";
-import { ICONS } from "../icons.js";
+// Сеть: DHCP, DNS и обновление подписок. ByeDPI — на вкладке «Обход».
+import { api, clone, field, h, pageHead, same, saveBar, toast, toggle } from "../lib.js";
 
-const BYEDPI_PRESETS = [
-  { label: "Стандарт (рекомендуется)", args: "--disorder 1 --split 3+s --tlsrec 1+s --auto=torst --timeout 3" },
-  { label: "Перестановка пакетов", args: "--disorder 1 --auto=torst --tlsrec 1+s" },
-  { label: "Фейковый пакет", args: "--fake -1 --ttl 8 --auto=torst --tlsrec 3+s" },
-  { label: "Срочные данные (OOB)", args: "--oob 1 --split 1+s --auto=torst" },
-];
 const DNS_HINTS = ["1.1.1.1", "1.0.0.1", "8.8.8.8", "9.9.9.9"];
 const DHCP_FIRST = 100;
 const DHCP_LAST = 199;
@@ -28,7 +21,7 @@ export function render(root) {
   let status = null;
   const body = h("div", {});
   const bar = saveBar(save, () => { draft = clone(saved); paint(); });
-  root.append(pageHead("Сеть", "Как устройства подключаются к шлюзу, какие DNS он использует и как работает ByeDPI."), body);
+  root.append(pageHead("Сеть", "Как устройства подключаются к шлюзу и какие DNS он использует."), body);
   document.body.append(bar.el);
 
   const changed = () => bar.show(!same(draft, saved));
@@ -80,48 +73,6 @@ export function render(root) {
           { placeholder: "1.1.1.1", list: "dns-hints" }), "IP-адрес сервера с поддержкой DNS-over-HTTPS.")));
   }
 
-  function byedpiCard() {
-    const preset = h("select", { class: "input", "aria-label": "Готовая стратегия" },
-      BYEDPI_PRESETS.map((p) => h("option", { value: p.args }, p.label)),
-      h("option", { value: "" }, "Своя"));
-    const paintPreset = () => {
-      preset.value = BYEDPI_PRESETS.some((p) => p.args === draft.byedpi.args) ? draft.byedpi.args : "";
-    };
-    const args = input(draft.byedpi.args, (v) => { draft.byedpi.args = v; changed(); paintPreset(); },
-      { class: "input mono", spellcheck: "false" });
-    preset.addEventListener("change", () => {
-      if (!preset.value) return;
-      draft.byedpi.args = preset.value;
-      args.value = preset.value;
-      changed();
-    });
-    paintPreset();
-
-    const results = h("div", { class: "stack", style: "margin-top:12px" });
-    const test = h("button", { class: "btn", type: "button", svg: ICONS.play });
-    test.append("Проверить YouTube");
-    test.addEventListener("click", () => busy(test, async () => {
-      if (!same(draft.byedpi, saved.byedpi)) throw new Error("сначала сохраните настройки ByeDPI");
-      const answer = await api("POST", "byedpi-test", {});
-      results.replaceChildren(...answer.results.map((r) => h("div", { class: "row small" },
-        h("span", { class: `chip dot ${r.ok ? "ok" : "bad"}` }, r.ok ? "открывается" : "не открывается"),
-        h("span", { class: "mono" }, r.url),
-        h("span", { class: "muted" }, r.ms ? `${r.ms} мс` : "", r.code && r.code !== "000" ? ` · код ${r.code}` : ""))));
-    }));
-
-    return h("div", { class: "card" },
-      h("div", { class: "card-head" },
-        h("div", {}, h("h2", {}, "ByeDPI"),
-          h("div", { class: "card-sub" }, "Обход замедления без VPN: сайты из группы «ByeDPI» открываются напрямую, "
-            + "а пакеты нарезаются так, чтобы фильтр провайдера их не узнал.")),
-        toggle("Включён", draft.byedpi.enabled, (on) => { draft.byedpi.enabled = on; changed(); })),
-      h("div", { class: "grid grid-2", style: "margin-top:14px" },
-        field("Стратегия", preset, "Если YouTube не грузится — попробуйте другую."),
-        field("Параметры ciadpi", args)),
-      h("div", { class: "row", style: "margin-top:12px" }, test),
-      results);
-  }
-
   function refreshCard() {
     return h("div", { class: "card" },
       h("h2", {}, "Подписки и списки"),
@@ -134,14 +85,14 @@ export function render(root) {
   }
 
   function paint() {
-    body.replaceChildren(h("div", { class: "stack" }, dhcpCard(), dnsCard(), byedpiCard(), refreshCard()));
+    body.replaceChildren(h("div", { class: "stack" }, dhcpCard(), dnsCard(), refreshCard()));
     changed();
   }
 
   Promise.all([api("GET", "settings"), api("GET", "status").catch(() => null)])
     .then(([settings, currentStatus]) => {
       status = currentStatus;
-      saved = { network: settings.network, byedpi: settings.byedpi, refresh_hours: settings.refresh_hours };
+      saved = { network: settings.network, refresh_hours: settings.refresh_hours };
       draft = clone(saved);
       paint();
     })

@@ -6,7 +6,7 @@ const POLL_MS = 2000;
 const MAX_LINES = 1500;
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;]*m/g;
-const SOURCES = [["", "Все"], ["gateway", "Шлюз"], ["sing-box", "sing-box"], ["byedpi", "ByeDPI"], ["dnsmasq", "DHCP"]];
+const SOURCES = [["", "Все"], ["gateway", "Шлюз"], ["sing-box", "sing-box"], ["byedpi", "ByeDPI"], ["zapret", "zapret"], ["dnsmasq", "DHCP"]];
 
 function level(text) {
   if (/\b(FATAL|ERROR|PANIC)\b|ошибк/i.test(text)) return "err";
@@ -28,7 +28,7 @@ export function render(root) {
   const copyButton = h("button", { class: "btn btn-ghost", type: "button", svg: ICONS.copy });
   copyButton.append("Копировать");
   const box = h("div", { class: "log", tabindex: "0", "aria-label": "Журнал" });
-  root.append(pageHead("Журнал", "Сообщения шлюза, sing-box, ByeDPI и DHCP. Пригодится, если что-то не работает."),
+  root.append(pageHead("Журнал", "Сообщения шлюза, sing-box, ByeDPI, zapret и DHCP. Пригодится, если что-то не работает."),
     h("div", { class: "row", style: "margin-bottom:12px" }, sourceSelect, search, h("span", { class: "spacer" }),
       copyButton, followButton),
     box);

@@ -44,8 +44,14 @@ class ClashClient:
             return None
         return result["delay"] or None
 
+    def connections(self) -> Optional[Json]:
+        return self._request("GET", "/connections")
+
+    def close_connection(self, conn_id: str) -> bool:
+        return self._request("DELETE", f"/connections/{quote(conn_id, safe='')}") is not None
+
     def traffic(self) -> Optional[Json]:
-        result = self._request("GET", "/connections")
+        result = self.connections()
         if result is None:
             return None
         return {

@@ -3,9 +3,10 @@ import ipaddress
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import rules
+from . import rules, warp
 from .rulesets import RuleSets
 from .state import GROUPS, all_servers
+from .zapret import ZAPRET_MARK
 
 Json = Dict[str, Any]
 
@@ -101,8 +102,12 @@ def _device_ips(state: Json, mode: str) -> List[str]:
     return [f"{d['ip']}/32" for d in state["devices"].values() if d.get("mode") == mode and d.get("ip")]
 
 
+# Маршруты-обходы: включён ли, тег outbound, подпись для предупреждений.
+BYPASS_ROUTES = (("byedpi", "ByeDPI"), ("zapret", "zapret"), ("warp", "WARP"))
+
+
 def _route_rules(state: Json, groups: Dict[str, List[Json]], proxy: Optional[str],
-                 byedpi: bool, warnings: List[str]) -> List[Json]:
+                 enabled: Dict[str, bool], warnings: List[str]) -> List[Json]:
     result: List[Json] = [
         {"action": "sniff"},
         {"protocol": "dns", "action": "hijack-dns"},
@@ -118,15 +123,20 @@ def _route_rules(state: Json, groups: Dict[str, List[Json]], proxy: Optional[str
     elif proxy_devices:
         warnings.append("устройства «всё через VPN» идут напрямую: нет серверов")
 
+    if proxy:
+        # Регистрация WARP: api.cloudflareclient.com в России напрямую недоступен.
+        result.append({"domain": [warp.API_HOST], "outbound": proxy})
     result.extend({**m, "action": "reject"} for m in groups["block"])
     result.extend({**m, "outbound": "direct"} for m in groups["direct"])
-    if groups["byedpi"] and not byedpi:
-        warnings.append("группа ByeDPI не работает: ByeDPI выключен")
-    elif byedpi:
-        for m in groups["byedpi"]:
-            # ByeDPI работает только с TCP: QUIC режем, чтобы клиент перешёл на TCP.
-            result.append({**m, "network": "udp", "port": 443, "action": "reject"})
-            result.append({**m, "outbound": "byedpi"})
+    for route, title in BYPASS_ROUTES:
+        if groups[route] and not enabled[route]:
+            warnings.append(f"группа {title} не работает: {title} выключен")
+            continue
+        for m in groups[route] if enabled[route] else []:
+            if route == "byedpi":
+                # ByeDPI работает только с TCP: QUIC режем, чтобы клиент перешёл на TCP.
+                result.append({**m, "network": "udp", "port": 443, "action": "reject"})
+            result.append({**m, "outbound": route})
     if groups["proxy"] and not proxy:
         warnings.append("группа VPN не работает: добавьте подписку или сервер")
     elif proxy:
@@ -151,7 +161,7 @@ def _dns(state: Json, env: BuildEnv, groups: Groups, proxy: Optional[str]) -> Js
         if proxy_devices:
             dns_rules.append({"source_ip_cidr": proxy_devices, "server": "dns-remote"})
         if state["routing"]["final"] == "proxy":
-            for group in ("direct", "byedpi"):
+            for group in ("direct", "byedpi", "zapret", "warp"):
                 dns_rules.extend({**m, "server": "dns-direct"} for m in groups[group])
             final = "dns-remote"
         else:
@@ -175,11 +185,22 @@ def _inbounds(env: BuildEnv, byedpi: bool) -> List[Json]:
 def build(state: Json, env: BuildEnv) -> Tuple[Json, List[str]]:
     """Возвращает (конфиг sing-box, предупреждения для интерфейса)."""
     warnings: List[str] = []
-    byedpi = bool(state["byedpi"]["enabled"])
+    enabled = {"byedpi": bool(state["byedpi"]["enabled"]), "zapret": bool(state["zapret"]["enabled"]),
+               "warp": bool(state["warp"].get("enabled")) and warp.configured(state["warp"])}
+    byedpi = enabled["byedpi"]
     outbounds, proxy = _outbounds(state)
     if byedpi:
         outbounds.append({"type": "socks", "tag": "byedpi", "server": "127.0.0.1",
                           "server_port": BYEDPI_PORT, "version": "5"})
+    if enabled["zapret"]:
+        # Сокеты этого маршрута помечены: nftables отправляет их пакеты в nfqws2.
+        outbounds.append({"type": "direct", "tag": "zapret", "routing_mark": ZAPRET_MARK})
+    endpoints = []
+    if enabled["warp"]:
+        mask = state["warp"].get("mask") and enabled["zapret"]
+        endpoints.append(warp.endpoint(state["warp"], ZAPRET_MARK if mask else 0))
+        if state["warp"].get("mask") and not enabled["zapret"]:
+            warnings.append("маскировка WARP не работает: zapret выключен")
     groups, dns_groups = _group_matchers(state, env, warnings)
     final = proxy if state["routing"]["final"] == "proxy" and proxy else "direct"
     config = {
@@ -188,7 +209,7 @@ def build(state: Json, env: BuildEnv) -> Tuple[Json, List[str]]:
         "inbounds": _inbounds(env, byedpi),
         "outbounds": outbounds,
         "route": {
-            "rules": _route_rules(state, groups, proxy, byedpi, warnings),
+            "rules": _route_rules(state, groups, proxy, enabled, warnings),
             "rule_set": _rule_set_entries(state, env),
             "final": final,
             "auto_detect_interface": True,
@@ -199,4 +220,6 @@ def build(state: Json, env: BuildEnv) -> Tuple[Json, List[str]]:
             "clash_api": {"external_controller": CLASH_API, "secret": env.clash_secret},
         },
     }
+    if endpoints:
+        config["endpoints"] = endpoints
     return config, list(dict.fromkeys(warnings))

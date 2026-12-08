@@ -28,12 +28,19 @@ def build_routes(gw: Gateway) -> Dict[Tuple[str, str], Callable[..., Any]]:
     """(метод, путь) → обработчик(body, query, arg). arg — часть пути после последнего «/»."""
 
     def settings_put(body: Json, *_: Any) -> Json:
-        network = state_mod.validate_network(body.get("network") or {})
-        byedpi = state_mod.validate_byedpi(body.get("byedpi") or {})
-        hours = int(body.get("refresh_hours") or 12)
-        if not 1 <= hours <= 168:
-            raise ValueError("обновление подписок: от 1 до 168 часов")
-        gw.update(lambda s: s.update(network=network, byedpi=byedpi, refresh_hours=hours))
+        """Сохраняет только переданные части: сеть, ByeDPI, период обновления подписок."""
+        changes: Json = {}
+        if "network" in body:
+            changes["network"] = state_mod.validate_network(body.get("network") or {})
+        if "byedpi" in body:
+            changes["byedpi"] = state_mod.validate_byedpi(body.get("byedpi") or {})
+        if "refresh_hours" in body:
+            hours = int(body.get("refresh_hours") or 12)
+            if not 1 <= hours <= 168:
+                raise ValueError("обновление подписок: от 1 до 168 часов")
+            changes["refresh_hours"] = hours
+        if changes:
+            gw.update(lambda s: s.update(changes))
         return {"saved": True}
 
     def devices_put(body: Json, *_: Any) -> Json:
@@ -66,6 +73,18 @@ def build_routes(gw: Gateway) -> Dict[Tuple[str, str], Callable[..., Any]]:
         ("PUT", "settings"): settings_put,
         ("GET", "check"): lambda b, q, _: gw.check(q.get("host", [""])[0]),
         ("POST", "byedpi-test"): lambda *_: {"results": gw.byedpi_test()},
+        ("GET", "zapret"): lambda *_: gw.zapret_view(),
+        ("PUT", "zapret"): lambda b, *_: gw.set_zapret(b),
+        ("GET", "zapret/search"): lambda *_: gw.search.status(),
+        ("POST", "zapret/search"): lambda b, *_: gw.search_start(b),
+        ("POST", "zapret/search/stop"): lambda *_: (gw.search.stop(), gw.search.status())[1],
+        ("GET", "warp"): lambda *_: gw.warp_view(),
+        ("PUT", "warp"): lambda b, *_: gw.set_warp(b),
+        ("POST", "warp/register"): lambda *_: gw.warp_register(),
+        ("POST", "warp/import"): lambda b, *_: gw.warp_import(str(b.get("text", ""))),
+        ("POST", "warp/test"): lambda *_: gw.warp_test(),
+        ("GET", "connections"): lambda *_: gw.connections_view(),
+        ("DELETE", "connections"): lambda b, q, arg: gw.close_connection(arg),
         ("GET", "logs"): lambda b, q, _: {"lines": gw.log.since(int(q.get("since", ["0"])[0] or 0))},
         ("POST", "apply"): lambda *_: (gw.apply(), gw.status())[1],
     }

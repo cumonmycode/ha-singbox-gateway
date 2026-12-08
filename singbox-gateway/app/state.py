@@ -5,11 +5,13 @@
                    userinfo: {upload, download, total, expire}, updated_at, error, errors}]
   selected: "auto" | тег сервера
   routing: {final: "direct"|"proxy",
-            lists: {имя_списка: "proxy"|"byedpi"|"direct"|"block"},
+            lists: {имя_списка: "proxy"|"warp"|"zapret"|"byedpi"|"direct"|"block"},
             custom: {группа: "домены и IP, по одному в строке"}}
   devices: {MAC: {name, ip, mode: "rules"|"proxy"|"direct"}}
   network: {dhcp_enabled, dhcp_start, dhcp_end, direct_dns, remote_dns}
   byedpi: {enabled, args}
+  zapret: {enabled, tls, quic, profiles: [{name, domains, tls, quic}]}
+  warp: {enabled, mask, private_key, address_v4, address_v6, peer_public_key, endpoint, reserved, account_id}
   refresh_hours: часы между обновлениями подписок
 """
 import copy
@@ -20,12 +22,14 @@ import re
 import tempfile
 from typing import Any, Dict, List, Tuple
 
+from . import zapret as zapret_mod
 from .links import display_name
 from .rulesets import CATALOG
 
 Json = Dict[str, Any]
 
-GROUPS = ("proxy", "byedpi", "direct", "block")
+# Порядок проверки в sing-box обратный: блок → напрямую → ByeDPI → zapret → WARP → VPN.
+GROUPS = ("proxy", "warp", "zapret", "byedpi", "direct", "block")
 DEVICE_MODES = ("rules", "proxy", "direct")
 FINAL_ROUTES = ("direct", "proxy")
 DEFAULT_BYEDPI_ARGS = "--disorder 1 --split 3+s --tlsrec 1+s --auto=torst --timeout 3"
@@ -44,6 +48,9 @@ DEFAULT_STATE: Json = {
     "network": {"dhcp_enabled": False, "dhcp_start": "", "dhcp_end": "",
                 "direct_dns": "", "remote_dns": "1.1.1.1"},
     "byedpi": {"enabled": True, "args": DEFAULT_BYEDPI_ARGS},
+    "zapret": {"enabled": False, "tls": zapret_mod.DEFAULT_TLS, "quic": zapret_mod.DEFAULT_QUIC, "profiles": []},
+    "warp": {"enabled": False, "mask": False, "private_key": "", "address_v4": "", "address_v6": "",
+             "peer_public_key": "", "endpoint": "", "reserved": [0, 0, 0], "account_id": ""},
     "refresh_hours": 12,
 }
 
@@ -51,7 +58,7 @@ DEFAULT_STATE: Json = {
 def _merge(defaults: Json, loaded: Json) -> Json:
     result = copy.deepcopy(defaults)
     for key, value in loaded.items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict) and key not in ("lists", "devices"):
+        if isinstance(value, dict) and isinstance(result.get(key), dict) and key not in ("lists", "devices", "warp"):
             result[key] = _merge(result[key], value)
         else:
             result[key] = value
@@ -86,7 +93,7 @@ def save(path: str, state: Json) -> None:
 
 def all_servers(state: Json) -> List[Tuple[str, Json]]:
     """Все серверы всех подписок с уникальными тегами: [(id подписки, outbound)]."""
-    seen = {"direct", "byedpi", "proxy", "auto", "block"}
+    seen = {"direct", "byedpi", "proxy", "auto", "block", "zapret", "warp"}
     result = []
     for sub in state["subscriptions"]:
         for server in sub.get("servers", []):
@@ -158,6 +165,33 @@ def validate_devices(payload: Json) -> Json:
             "mode": mode,
         }
     return devices
+
+
+MAX_PROFILES = 16
+
+
+def validate_zapret(payload: Json) -> Json:
+    """Проверяет стратегии и профили; имена параметров — как у nfqws2."""
+    profiles = []
+    for index, profile in enumerate((payload.get("profiles") or [])[:MAX_PROFILES], start=1):
+        name = str(profile.get("name") or f"Профиль {index}").strip()[:MAX_NAME]
+        try:
+            hosts = zapret_mod.domains(str(profile.get("domains") or ""))
+            tls, quic = str(profile.get("tls") or "").strip(), str(profile.get("quic") or "").strip()
+            zapret_mod.tokens(tls)
+            zapret_mod.tokens(quic)
+        except zapret_mod.StrategyError as exc:
+            raise ValueError(f"zapret, «{name}»: {exc}") from exc
+        if not hosts:
+            raise ValueError(f"zapret, «{name}»: укажите сайты профиля")
+        profiles.append({"name": name, "domains": "\n".join(hosts), "tls": tls, "quic": quic})
+    tls, quic = str(payload.get("tls") or "").strip(), str(payload.get("quic") or "").strip()
+    try:
+        zapret_mod.tokens(tls)
+        zapret_mod.tokens(quic)
+    except zapret_mod.StrategyError as exc:
+        raise ValueError(f"zapret, общая стратегия: {exc}") from exc
+    return {"enabled": bool(payload.get("enabled")), "tls": tls, "quic": quic, "profiles": profiles}
 
 
 def validate_byedpi(payload: Json) -> Json:
