@@ -1,9 +1,11 @@
-"""Готовые списки доменов itdoginfo/allow-domains: каталог, загрузка, проверка домена."""
+"""Готовые списки: itdoginfo/allow-domains и встроенные (builtin_lists). Каталог, загрузка, проверка домена."""
 import json
 import os
 import subprocess
 import urllib.request
 from typing import Dict, Iterable, List
+
+from . import builtin_lists
 
 SOURCE_URL = "https://github.com/itdoginfo/allow-domains/releases/latest/download/{name}.srs"
 DOWNLOAD_TIMEOUT = 30
@@ -11,30 +13,45 @@ MATCH_TIMEOUT = 5
 CLI_TIMEOUT = 30
 DOMAIN_FIELDS = ("domain", "domain_suffix", "domain_keyword", "domain_regex")
 
-# имя → (название, описание, раздел)
-CATALOG: Dict[str, tuple] = {
-    "russia_inside": ("Заблокировано в РФ", "Сайты и сервисы, заблокированные в России", "Блокировки"),
-    "geoblock": ("Геоблок", "Сервисы, которые сами закрыли доступ из России", "Блокировки"),
-    "news": ("Новости", "Заблокированные новостные сайты", "Блокировки"),
-    "youtube": ("YouTube", "Видео, превью и приложение YouTube", "Сервисы"),
-    "telegram": ("Telegram", "Мессенджер и его серверы", "Сервисы"),
-    "discord": ("Discord", "Чаты и голосовые каналы", "Сервисы"),
-    "meta": ("Instagram, Facebook, WhatsApp", "Сервисы Meta", "Сервисы"),
-    "twitter": ("X (Twitter)", "Соцсеть X", "Сервисы"),
-    "tiktok": ("TikTok", "Короткие видео", "Сервисы"),
-    "google_ai": ("Google AI", "Gemini и другие ИИ-сервисы Google", "Сервисы"),
-    "google_meet": ("Google Meet", "Видеозвонки Google", "Сервисы"),
-    "google_play": ("Google Play", "Магазин приложений Google", "Сервисы"),
-    "roblox": ("Roblox", "Игровая платформа", "Игры и развлечения"),
-    "anime": ("Аниме", "Аниме-сайты", "Игры и развлечения"),
-    "hdrezka": ("HDrezka", "Онлайн-кинотеатр", "Игры и развлечения"),
-    "porn": ("18+", "Сайты для взрослых", "Игры и развлечения"),
-    "cloudflare": ("Cloudflare", "Сайты за Cloudflare", "Хостинги и CDN"),
-    "cloudfront": ("Amazon CloudFront", "Сайты на CDN Amazon", "Хостинги и CDN"),
-    "digitalocean": ("DigitalOcean", "Сайты на хостинге DigitalOcean", "Хостинги и CDN"),
-    "hetzner": ("Hetzner", "Сайты на хостинге Hetzner", "Хостинги и CDN"),
-    "ovh": ("OVH", "Сайты на хостинге OVH", "Хостинги и CDN"),
+BLOCKS = "Блокировки"
+GAMES = "Игры и развлечения"
+HOSTING = "Хостинги и CDN"
+SECTIONS = (BLOCKS, builtin_lists.SOCIAL, builtin_lists.VIDEO, builtin_lists.AI, builtin_lists.GOOGLE, GAMES, HOSTING)
+
+# Списки itdoginfo/allow-domains: имя → (название, описание, раздел)
+REMOTE: Dict[str, tuple] = {
+    "russia_inside": ("Заблокировано в РФ", "Сайты и сервисы, заблокированные в России", BLOCKS),
+    "geoblock": ("Геоблок", "Сервисы, которые сами закрыли доступ из России", BLOCKS),
+    "news": ("Новости", "Заблокированные новостные сайты", BLOCKS),
+    "youtube": ("YouTube", "Видео, превью и приложение YouTube", builtin_lists.VIDEO),
+    "telegram": ("Telegram", "Мессенджер и его серверы", builtin_lists.SOCIAL),
+    "discord": ("Discord", "Чаты и голосовые каналы", builtin_lists.SOCIAL),
+    "meta": ("Instagram, Facebook, WhatsApp", "Все сервисы Meta", builtin_lists.SOCIAL),
+    "twitter": ("X (Twitter)", "Соцсеть X", builtin_lists.SOCIAL),
+    "tiktok": ("TikTok", "Короткие видео", builtin_lists.SOCIAL),
+    "google_ai": ("Gemini и Google AI", "Gemini, AI Studio, NotebookLM и другие ИИ-сервисы Google", builtin_lists.AI),
+    "google_meet": ("Google Meet", "Видеозвонки Google", builtin_lists.GOOGLE),
+    "google_play": ("Google Play", "Магазин приложений Google", builtin_lists.GOOGLE),
+    "roblox": ("Roblox", "Игровая платформа", GAMES),
+    "anime": ("Аниме", "Аниме-сайты", builtin_lists.VIDEO),
+    "hdrezka": ("HDrezka", "Онлайн-кинотеатр", builtin_lists.VIDEO),
+    "porn": ("18+", "Сайты для взрослых", GAMES),
+    "cloudflare": ("Cloudflare", "Сайты за Cloudflare", HOSTING),
+    "cloudfront": ("Amazon CloudFront", "Сайты на CDN Amazon", HOSTING),
+    "digitalocean": ("DigitalOcean", "Сайты на хостинге DigitalOcean", HOSTING),
+    "hetzner": ("Hetzner", "Сайты на хостинге Hetzner", HOSTING),
+    "ovh": ("OVH", "Сайты на хостинге OVH", HOSTING),
 }
+
+
+def _catalog() -> Dict[str, tuple]:
+    """Все списки: имя → (название, описание, раздел), по порядку разделов."""
+    entries = {**REMOTE, **{name: (item.title, item.description, item.section)
+                            for name, item in builtin_lists.BUILTIN.items()}}
+    return dict(sorted(entries.items(), key=lambda kv: SECTIONS.index(kv[1][2])))
+
+
+CATALOG: Dict[str, tuple] = _catalog()
 
 
 class RuleSets:
@@ -82,9 +99,31 @@ class RuleSets:
             if os.path.exists(source):
                 os.remove(source)
 
+    def _source_path(self, name: str) -> str:
+        return os.path.join(self.directory, f"{name}.json")
+
+    def _builtin_current(self, name: str) -> bool:
+        """Скомпилированный встроенный список совпадает с версией в коде."""
+        try:
+            with open(self._source_path(name), encoding="utf-8") as handle:
+                return json.load(handle) == builtin_lists.source(name) and os.path.exists(self.path(name))
+        except (OSError, ValueError):
+            return False
+
+    def _compile_builtin(self, name: str) -> None:
+        source = self._source_path(name)
+        with open(source + ".tmp", "w", encoding="utf-8") as handle:
+            json.dump(builtin_lists.source(name), handle)
+        self._cli("compile", "-o", self.path(name), source + ".tmp")
+        os.replace(source + ".tmp", source)
+        self._build_dns_variant(name)
+
     def download(self, name: str) -> None:
         if name not in CATALOG:
             raise ValueError(f"неизвестный список {name}")
+        if name in builtin_lists.BUILTIN:
+            self._compile_builtin(name)
+            return
         tmp = self.path(name) + ".tmp"
         request = urllib.request.Request(SOURCE_URL.format(name=name), headers={"User-Agent": "sing-box"})
         with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT) as response, open(tmp, "wb") as out:
@@ -97,7 +136,10 @@ class RuleSets:
         errors = []
         for name in names:
             try:
-                if force or not os.path.exists(self.path(name)):
+                if name in builtin_lists.BUILTIN:
+                    if not self._builtin_current(name):
+                        self._compile_builtin(name)
+                elif force or not os.path.exists(self.path(name)):
                     self.download(name)
                 elif not os.path.exists(self.dns_path(name)):
                     self._build_dns_variant(name)

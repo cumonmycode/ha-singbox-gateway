@@ -22,6 +22,9 @@ const GROUP_HINTS = {
 const SYNTAX_HELP = "По одному в строке: example.com (вместе с поддоменами), full:api.example.com (только этот адрес), "
   + "keyword:google, regexp:^ads\\., IP или подсеть 1.2.3.0/24. Строки с # — комментарии.";
 
+/** Слова через пробел, без знаков: поиск идёт по началу слова. */
+const words = (text) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+
 function countLines(text) {
   return text.split("\n").filter((line) => line.trim() && !line.trim().startsWith("#")).length;
 }
@@ -31,11 +34,14 @@ export function render(root) {
   let draft = null;
   let catalog = [];
   let activeGroup = "proxy";
+  let listQuery = "";
+  let onlyEnabled = false;
 
   const body = h("div", {});
   const bar = saveBar(save, () => { draft = clone(saved); paint(); });
   root.append(pageHead("Маршрутизация",
-    "Решите, что идёт через VPN, что — через ByeDPI, а что — напрямую. Порядок проверки: блок → напрямую → ByeDPI → VPN."),
+    "Решите, что идёт через VPN, WARP, zapret или ByeDPI, а что — напрямую. "
+    + "Порядок проверки: блок → напрямую → ByeDPI → zapret → WARP → VPN."),
   body);
   document.body.append(bar.el);
 
@@ -62,13 +68,15 @@ export function render(root) {
 
   function listCard(item) {
     const group = draft.lists[item.name] || "off";
-    const card = h("div", { class: "list-card", "data-group": group },
+    const card = h("div", { class: "list-card", "data-group": group, "data-name": item.name,
+      "data-text": words(`${item.title} ${item.description} ${item.section} ${item.name.replace(/_/g, " ")}`) },
       h("div", {}, h("div", { class: "list-title" }, item.title), h("div", { class: "list-desc" }, item.description)),
       segmented(LIST_OPTIONS, group, (value) => {
         if (value === "off") delete draft.lists[item.name];
         else draft.lists[item.name] = value;
         card.dataset.group = value;
         changed();
+        applyFilter();
       }));
     return card;
   }
@@ -80,9 +88,32 @@ export function render(root) {
       if (!section) { section = { title: item.section, items: [] }; sections.push(section); }
       section.items.push(item);
     }
-    return sections.map((section) => h("section", {},
+    return sections.map((section) => h("section", { class: "catalog-section" },
       h("div", { class: "section-title" }, section.title),
       h("div", { class: "list-grid" }, section.items.map(listCard))));
+  }
+
+  function filterBar() {
+    const search = h("input", { class: "input", type: "search", placeholder: "Найти список: chatgpt, reddit, twitch…",
+      "aria-label": "Поиск по спискам", autocomplete: "off", spellcheck: "false", value: listQuery });
+    search.addEventListener("input", () => { listQuery = words(search.value).trimEnd(); applyFilter(); });
+    return h("div", { class: "conn-toolbar", style: "margin-top:22px" }, search,
+      segmented([{ value: "all", label: "Все списки" }, { value: "on", label: "Включённые" }], onlyEnabled ? "on" : "all",
+        (value) => { onlyEnabled = value === "on"; applyFilter(); }));
+  }
+
+  /** Прячет списки, не подходящие под поиск, и пустые разделы. */
+  function applyFilter() {
+    for (const section of body.querySelectorAll(".catalog-section")) {
+      let visible = 0;
+      for (const card of section.querySelectorAll(".list-card")) {
+        const show = (!listQuery.trim() || card.dataset.text.includes(listQuery))
+          && (!onlyEnabled || card.dataset.group !== "off");
+        card.classList.toggle("hidden", !show);
+        visible += show ? 1 : 0;
+      }
+      section.classList.toggle("hidden", visible === 0);
+    }
   }
 
   function customCard() {
@@ -138,9 +169,11 @@ export function render(root) {
   function paint() {
     body.replaceChildren(
       finalCard(),
+      filterBar(),
       ...catalogSections(),
       h("div", { class: "section-title" }, "Тонкая настройка"),
       h("div", { class: "grid grid-2", style: "align-items:start" }, customCard(), checkCard()));
+    applyFilter();
     changed();
   }
 

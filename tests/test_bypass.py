@@ -6,8 +6,11 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "singbox-gateway"))
-from app import config_builder, connections, state, strategy_search, warp, zapret  # noqa: E402
-from app.rulesets import RuleSets  # noqa: E402
+import re  # noqa: E402
+import shutil  # noqa: E402
+
+from app import builtin_lists, config_builder, connections, state, strategy_search, warp, zapret  # noqa: E402
+from app.rulesets import CATALOG, SECTIONS, RuleSets  # noqa: E402
 
 KEY_A = "A" * 43 + "="
 KEY_B = "B" * 42 + "A="
@@ -205,6 +208,44 @@ class ConnectionsTest(unittest.TestCase):
         self.assertIsNone(tracker.snapshot())
         self.assertTrue(tracker.close("b"))
         self.assertEqual(clash.closed, ["b"])
+
+
+DOMAIN_RE = re.compile(r"^([a-z0-9-]+\.)+[a-z0-9-]{2,}$")
+SING_BOX = os.environ.get("SING_BOX") or shutil.which("sing-box")
+
+
+class BuiltinListsTest(unittest.TestCase):
+    def test_catalog_has_builtin_lists_in_known_sections(self):
+        for name in ("chatgpt", "claude", "reddit", "twitch", "google", "youtube", "russia_inside"):
+            self.assertIn(name, CATALOG)
+        self.assertTrue(all(section in SECTIONS for _, _, section in CATALOG.values()))
+        sections = [section for _, _, section in CATALOG.values()]
+        self.assertEqual(sections, sorted(sections, key=SECTIONS.index))
+
+    def test_domains_are_valid_and_unique(self):
+        seen = {}
+        for name, item in builtin_lists.BUILTIN.items():
+            self.assertEqual(len(item.domains), len(set(item.domains)), name)
+            for domain in item.domains:
+                self.assertRegex(domain, DOMAIN_RE)
+                self.assertNotIn(domain, seen, f"{domain} в {name} и {seen.get(domain)}")
+                seen[domain] = name
+
+    def test_source_includes_ip_rules_only_when_present(self):
+        self.assertEqual(len(builtin_lists.source("claude")["rules"]), 1)
+        self.assertIn({"ip_cidr": ["172.217.0.0/16", "216.58.192.0/19"]}, builtin_lists.source("google")["rules"])
+
+    @unittest.skipUnless(SING_BOX, "нужен sing-box (переменная SING_BOX)")
+    def test_builtin_lists_compile_and_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rulesets = RuleSets(tmp, SING_BOX)
+            self.assertEqual(rulesets.ensure(list(builtin_lists.BUILTIN)), [])
+            self.assertEqual(rulesets.with_domains(["google", "claude"]), ["google", "claude"])
+            self.assertEqual(rulesets.match("api.anthropic.com", ["claude", "chatgpt"]), ["claude"])
+            self.assertEqual(rulesets.match("172.217.1.1", ["google"]), ["google"])
+            mtime = os.path.getmtime(rulesets.path("claude"))
+            rulesets.ensure(["claude"], force=True)
+            self.assertEqual(os.path.getmtime(rulesets.path("claude")), mtime)
 
 
 if __name__ == "__main__":
