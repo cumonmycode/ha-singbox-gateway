@@ -1,5 +1,6 @@
 """Свои списки, проверка настроек и сборка конфига sing-box. Запуск: python3 -m unittest discover tests"""
 import copy
+import dataclasses
 import os
 import sys
 import tempfile
@@ -170,6 +171,14 @@ class BuildTest(unittest.TestCase):
         self.assertIn("192.168.3.0/24", tun["route_exclude_address"])
         self.assertEqual(tun["exclude_uid"], [config_builder.BYEDPI_UID])
         self.assertEqual(config["inbounds"][1]["listen"], "192.168.3.10")
+        self.assertTrue(tun["auto_redirect"])
+
+    def test_auto_redirect_off_when_kernel_lacks_ct_mark(self):
+        self.env = dataclasses.replace(self.env, auto_redirect=False)
+        config, _ = self.build()
+        tun = config["inbounds"][0]
+        self.assertFalse(tun["auto_redirect"])
+        self.assertTrue(tun["auto_route"])
 
 
 if __name__ == "__main__":

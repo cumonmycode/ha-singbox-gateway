@@ -54,12 +54,32 @@ if [[ "${FORWARD_DONE}" != true ]]; then
     bashio::log.warning "Не нашёл правил Docker в FORWARD: если у клиентов нет интернета, пришлите журнал."
 fi
 
-# --- 3. Панель и службы ---------------------------------------------------------
+# --- 3. Возможности ядра --------------------------------------------------------
+# auto_redirect в sing-box ставит метки соединений (ct mark). В ядре HA OS нет
+# CONFIG_NF_CONNTRACK_MARK, и sing-box тогда падает при старте. Проверяем заранее.
+supports_ct_mark() {
+    local table=sbg_probe ok=0
+    nft add table inet "${table}" 2>/dev/null || return 1
+    if nft add chain inet "${table}" probe '{ type filter hook prerouting priority mangle; }' 2>/dev/null \
+        && nft add rule inet "${table}" probe ct mark set 1 2>/dev/null; then
+        ok=1
+    fi
+    nft delete table inet "${table}" 2>/dev/null || true
+    [[ "${ok}" == 1 ]]
+}
+AUTO_REDIRECT=1
+if ! supports_ct_mark; then
+    AUTO_REDIRECT=0
+    bashio::log.info "Ядро без ct mark в nftables: TUN будет работать через маршруты, без auto_redirect."
+fi
+
+# --- 4. Панель и службы ---------------------------------------------------------
 bashio::log.info "Шлюз: ${LAN_ADDR%/*}. Панель — в боковом меню Home Assistant."
 cd "${APP_DIR}"
 export GATEWAY_IFACE="${IFACE}"
 export GATEWAY_ADDR="${LAN_ADDR}"
 export GATEWAY_ROUTER="${LAN_GATEWAY}"
+export GATEWAY_AUTO_REDIRECT="${AUTO_REDIRECT}"
 export DATA_DIR=/data
 export PORT="${PANEL_PORT}"
 export PYTHONUNBUFFERED=1

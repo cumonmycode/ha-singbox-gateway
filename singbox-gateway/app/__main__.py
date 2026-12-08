@@ -18,8 +18,12 @@ def main() -> int:
         gateway=os.environ.get("GATEWAY_ROUTER", "192.168.3.1"),
     )
     data_dir = os.environ.get("DATA_DIR", "/data")
-    gateway = Gateway(network, data_dir, os.environ.get("SING_BOX", "sing-box"), dev=dev)
+    auto_redirect = os.environ.get("GATEWAY_AUTO_REDIRECT", "1") != "0"
+    gateway = Gateway(network, data_dir, os.environ.get("SING_BOX", "sing-box"), dev=dev,
+                      auto_redirect=auto_redirect)
     gateway.log.add("gateway", f"запуск: {network.iface} {network.addr}, роутер {network.gateway}")
+    if not auto_redirect and not dev:
+        gateway.log.add("gateway", "ядро без ct mark в nftables: TUN работает через маршруты, без auto_redirect")
     try:
         gateway.apply()
     except ApplyError as exc:

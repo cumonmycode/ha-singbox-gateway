@@ -47,6 +47,8 @@ class BuildEnv:
     data_dir: str
     clash_secret: str
     dev: bool = False
+    # auto_redirect нужен ct mark в nftables; в ядре HA OS его нет (CONFIG_NF_CONNTRACK_MARK).
+    auto_redirect: bool = True
 
 
 def _outbounds(state: Json) -> Tuple[List[Json], Optional[str]]:
@@ -162,7 +164,7 @@ def _inbounds(env: BuildEnv, byedpi: bool) -> List[Json]:
         return [{"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": DEV_MIXED_PORT}]
     tun: Json = {
         "type": "tun", "tag": "tun-in", "interface_name": TUN_NAME, "address": [TUN_ADDRESS],
-        "auto_route": True, "auto_redirect": True, "strict_route": False,
+        "auto_route": True, "auto_redirect": env.auto_redirect, "strict_route": False,
         "route_exclude_address": list(dict.fromkeys([*EXCLUDED_ROUTES, env.network.subnet])),
     }
     if byedpi:

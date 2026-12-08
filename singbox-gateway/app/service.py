@@ -33,8 +33,10 @@ class ApplyError(RuntimeError):
 
 
 class Gateway:
-    def __init__(self, network: Network, data_dir: str, sing_box: str, dev: bool = False) -> None:
+    def __init__(self, network: Network, data_dir: str, sing_box: str, dev: bool = False,
+                 auto_redirect: bool = True) -> None:
         self.network = network
+        self.auto_redirect = auto_redirect
         self.data_dir = data_dir
         self.sing_box = sing_box
         self.dev = dev
@@ -64,7 +66,8 @@ class Gateway:
             return handle.read().strip()
 
     def _env(self) -> BuildEnv:
-        return BuildEnv(self.network, self.rulesets, self.data_dir, self.clash.secret, self.dev)
+        return BuildEnv(self.network, self.rulesets, self.data_dir, self.clash.secret, self.dev,
+                        self.auto_redirect)
 
     def update(self, mutate: Callable[[Json], None], apply: bool = True) -> Json:
         """Меняет копию состояния, сохраняет и (по умолчанию) применяет."""
