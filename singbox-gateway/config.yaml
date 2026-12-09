@@ -1,5 +1,5 @@
 name: Bifrost
-version: "0.4.1"
+version: "0.4.2"
 slug: singbox_gateway
 description: >-
   Умный шлюз обхода блокировок для всего дома: VPN по подпискам, Cloudflare WARP,

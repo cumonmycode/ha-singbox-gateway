@@ -127,7 +127,9 @@ class Gateway(BypassMixin):
                 "--bind-interfaces", f"--dhcp-range={network['dhcp_start']},{network['dhcp_end']},12h",
                 f"--dhcp-option=option:router,{self.network.ip}",
                 f"--dhcp-option=option:dns-server,{self.network.ip}",
-                f"--dhcp-leasefile={self.lease_path}", "--dhcp-authoritative", "--log-dhcp"]
+                f"--dhcp-leasefile={self.lease_path}", "--dhcp-authoritative",
+                # В контейнере нет syslog: журнал выдачи адресов — в общий журнал шлюза.
+                "--log-facility=-"]
         for mac, device in sorted(self.state["devices"].items()):
             if device.get("ip"):
                 argv.append(f"--dhcp-host={mac},{device['ip']}")
