@@ -128,6 +128,9 @@ class Gateway(BypassMixin):
                 f"--dhcp-option=option:router,{self.network.ip}",
                 f"--dhcp-option=option:dns-server,{self.network.ip}",
                 f"--dhcp-leasefile={self.lease_path}", "--dhcp-authoritative",
+                # Ответы — широковещательно: адресный ответ на ещё не выданный IP домашние
+                # роутеры (проверено на Huawei) не пропускают к Wi-Fi-клиентам.
+                "--dhcp-broadcast",
                 # В контейнере нет syslog: журнал выдачи адресов — в общий журнал шлюза.
                 "--log-facility=-"]
         for mac, device in sorted(self.state["devices"].items()):

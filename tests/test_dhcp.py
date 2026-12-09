@@ -30,6 +30,11 @@ class DnsmasqArgvTest(unittest.TestCase):
         # Подробный разбор опций каждой выдачи вытеснял бы остальной журнал.
         self.assertNotIn("--log-dhcp", argv)
 
+    def test_replies_are_broadcast_so_wifi_clients_without_address_get_them(self):
+        # Адресный ответ на ещё не выданный IP роутер не пропускает к Wi-Fi-клиентам:
+        # в журнале шли DISCOVER → OFFER по кругу, а REQUEST так и не приходил.
+        self.assertIn("--dhcp-broadcast", self.gw._dnsmasq_argv())
+
     def test_gateway_is_announced_as_router_and_dns(self):
         argv = self.gw._dnsmasq_argv()
         self.assertIn("--dhcp-option=option:router,192.168.3.10", argv)
